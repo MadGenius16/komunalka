@@ -1,6 +1,4 @@
 import { useEffect, useState } from "react";
-import axios from "axios";
-import { LuRefreshCw } from "react-icons/lu";
 import css from "./App.module.css";
 import data from "./data/tariffs.json";
 import { calcCost, checkReading, formatDate, isValidRecord, recordTotal } from "./utils/calc";
@@ -12,102 +10,58 @@ import Actions from "./components/Actions/Actions";
 
 const tariffs = data.tariffs;
 const initial = data.initial || [];
+const lastInitial = initial[initial.length - 1];
 
-// Номер останнього запущеного читання файлу (див. loadRecords)
-let lastLoadId = 0;
+// Під цим ключем записи лежать у пам'яті браузера (localStorage)
+const STORAGE_KEY = "komunalka-records";
+
+// Перевіряємо список записів: масив, кожен запис правильний
+const isValidList = (list) => Array.isArray(list) && list.every(isValidRecord);
+
+// Читаємо збережені записи. Повертає масив або null, якщо збережене пошкоджене.
+const readSaved = () => {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved === null) return [];
+  try {
+    const list = JSON.parse(saved);
+    return isValidList(list) ? list : null;
+  } catch {
+    return null;
+  }
+};
+
+// Читаємо один раз, коли сторінка відкривається
+const saved = readSaved();
 
 function App() {
-  const [records, setRecords] = useState([]);
-  // Номер версії файлу: сервер не дасть зберегти, якщо файл уже змінили в іншій вкладці
-  const [version, setVersion] = useState(0);
-  const [error, setError] = useState("");
-  // Поки записи читаються або зберігаються, кнопки вимкнені
-  const [isLoading, setIsLoading] = useState(true);
-  // Якщо файл не прочитався, нічого не зберігаємо — інакше перезапишемо дані, яких не бачили
-  const [loadFailed, setLoadFailed] = useState(false);
+  const [records, setRecords] = useState(saved || []);
+  // Якщо збережені дані пошкоджені, нічого не записуємо — інакше зітремо їх
+  const [loadFailed, setLoadFailed] = useState(saved === null);
+  const [error, setError] = useState(
+    saved === null
+      ? "Не вдалося прочитати збережені записи. Збереження вимкнено, щоб не втратити дані — відновіть їх через «Імпорт JSON» з резервної копії"
+      : ""
+  );
 
-  // Читаємо записи з data/records.json. Повертає прочитані записи або null, якщо не вдалося.
-  const loadRecords = async () => {
-    // Якщо читань запущено кілька, враховуємо лише відповідь на останнє
-    lastLoadId += 1;
-    const loadId = lastLoadId;
-    setIsLoading(true);
-    try {
-      const response = await axios.get("/api/records");
-      if (loadId !== lastLoadId) return null; // запущено новіше читання — ця відповідь застаріла
-      const list = response.data.records;
-      if (!Array.isArray(list) || !list.every(isValidRecord)) {
-        throw new Error("bad data");
-      }
-      setRecords(list);
-      setVersion(response.data.version);
-      setLoadFailed(false);
-      setError("");
-      setIsLoading(false);
-      return list;
-    } catch (err) {
-      if (loadId !== lastLoadId) return null;
-      setLoadFailed(true);
-      if (err.response && err.response.status === 403) {
-        const port = window.location.port ? `:${window.location.port}` : "";
-        setError(`Записи доступні лише на цьому комп'ютері: відкрийте застосунок за адресою http://localhost${port}`);
-      } else {
-        setError(
-          "Не вдалося прочитати записи з data/records.json. Перевірте, що застосунок запущено командою npm run dev і файл не пошкоджено. Збереження вимкнено, щоб не втратити дані"
-        );
-      }
-      setIsLoading(false);
-      return null;
-    }
-  };
-
-  // Читаємо записи при старті
+  // Після кожної зміни записуємо в пам'ять браузера
   useEffect(() => {
-    loadRecords();
-  }, []);
-
-  // Записуємо у файл; на сторінці показуємо тільки те, що збереглося
-  const saveRecords = async (newRecords) => {
-    setIsLoading(true);
+    if (loadFailed) return;
     try {
-      const response = await axios.put("/api/records", { records: newRecords, version });
-      setRecords(newRecords);
-      setVersion(response.data.version);
-      setIsLoading(false);
-      return true;
-    } catch (err) {
-      const conflict = err.response && err.response.status === 409;
-      // Запис міг і дійти до файлу, а відповідь загубитися — тож читаємо файл заново,
-      // щоб сторінка й версія знову збігалися з тим, що насправді збережено
-      const fileRecords = await loadRecords();
-
-      // У файлі вже саме те, що ми зберігали — отже, збереження вдалося
-      if (fileRecords && JSON.stringify(fileRecords) === JSON.stringify(newRecords)) {
-        return true;
-      }
-
-      const saveError = conflict
-        ? "Не вдалося зберегти: записи вже змінено в іншій вкладці."
-        : "Не вдалося зберегти показники у файл.";
-      if (fileRecords) {
-        setError(`${saveError} Показано актуальні дані — спробуйте ще раз`);
-      } else {
-        setError(
-          `${saveError} Перечитати файл теж не вдалося — перевірте, що застосунок запущено командою npm run dev, і натисніть «Спробувати ще раз»`
-        );
-      }
-      return false;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+    } catch {
+      setError("Не вдалося зберегти записи в пам'ять браузера. Зробіть «Експорт JSON», щоб не втратити дані");
     }
-  };
+  }, [records, loadFailed]);
 
   const allRecords = [...initial, ...records];
 
-  const addRecord = async (reading) => {
+  const addRecord = (reading) => {
     const prev = allRecords[allRecords.length - 1];
     // Найперший показник (коли немає жодного попереднього) — точка відліку без суми
     if (!prev) {
       setError("");
-      return await saveRecords([reading]);
+      setRecords([reading]);
+      return true;
     }
     const problem = checkReading(reading, prev);
     if (problem) {
@@ -116,14 +70,15 @@ function App() {
     }
     setError("");
     const cost = calcCost(reading, prev, tariffs);
-    return await saveRecords([...records, { ...reading, tariffs, cost }]);
+    setRecords([...records, { ...reading, tariffs, cost }]);
+    return true;
   };
 
   const deleteLast = () => {
     const last = records[records.length - 1];
     if (!window.confirm(`Видалити запис за ${formatDate(last.date)}?`)) return;
     setError("");
-    saveRecords(records.slice(0, -1));
+    setRecords(records.slice(0, -1));
   };
 
   const exportData = () => {
@@ -139,8 +94,34 @@ function App() {
     }, 1000);
   };
 
+  // Завантажуємо записи з файлу, зробленого «Експорт JSON» (на цьому чи іншому пристрої)
+  const importData = async (event) => {
+    const file = event.target.files[0];
+    event.target.value = ""; // щоб той самий файл можна було вибрати ще раз
+    if (!file) return;
+
+    let list;
+    try {
+      list = JSON.parse(await file.text()).records;
+    } catch {
+      list = null;
+    }
+    if (!isValidList(list)) {
+      setError("Цей файл не схожий на експорт «Комуналки»");
+      return;
+    }
+
+    // Початкові дані вже є в tariffs.json — беремо лише записи після них
+    const newRecords = lastInitial ? list.filter((record) => record.date > lastInitial.date) : list;
+    if (!window.confirm(`Замінити поточні записи (${records.length}) записами з файлу (${newRecords.length})?`)) {
+      return;
+    }
+    setError("");
+    setRecords(newRecords);
+    setLoadFailed(false);
+  };
+
   const grandTotal = allRecords.reduce((sum, record) => sum + recordTotal(record), 0);
-  const canSave = !isLoading && !loadFailed;
 
   return (
     <div className={css.container}>
@@ -151,22 +132,22 @@ function App() {
       </header>
 
       <section className={css.card}>
-        <ReadingForm onAdd={addRecord} disabled={!canSave} />
+        <ReadingForm onAdd={addRecord} disabled={loadFailed} />
         {error && <Notification message={error} />}
-        {loadFailed && !isLoading && (
-          <button className={css.retry} type="button" onClick={loadRecords}>
-            <LuRefreshCw size={18} /> Спробувати ще раз
-          </button>
-        )}
       </section>
 
       <section className={css.card}>
         <ReadingsTable records={allRecords} grandTotal={grandTotal} />
         <Actions
-          canDelete={canSave && records.length > 0}
+          canDelete={!loadFailed && records.length > 0}
           onDeleteLast={deleteLast}
           onExport={exportData}
+          onImport={importData}
         />
+        <p className={css.note}>
+          Записи зберігаються лише в цьому браузері. Час від часу робіть «Експорт JSON» — це ваша резервна копія і
+          спосіб перенести дані на інший пристрій.
+        </p>
       </section>
     </div>
   );

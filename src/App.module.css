@@ -19,12 +19,14 @@
   color: #0f172a;
 }
 
-.retry {
-  margin-top: 12px;
-}
-
 .subtitle {
   margin-top: 4px;
   margin-bottom: 16px;
+  color: #64748b;
+}
+
+.note {
+  margin-top: 16px;
+  font-size: 14px;
   color: #64748b;
 }
