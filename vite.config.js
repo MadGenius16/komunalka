@@ -15,13 +15,16 @@ const DATA_FILE = path.join(DATA_DIR, "records.json");
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // У Windows файл може бути на мить зайнятий антивірусом чи індексатором — пробуємо кілька разів.
-const BUSY_CODES = ["EPERM", "EBUSY", "EACCES"];
-const withRetry = async (action) => {
+// Читання повторюємо лише коли файл зайнятий (EBUSY): помилка доступу при читанні — постійна.
+// rename у Windows на зайнятому файлі ще й дає EPERM/EACCES, тож для нього список ширший.
+const READ_BUSY = ["EBUSY"];
+const RENAME_BUSY = ["EBUSY", "EPERM", "EACCES"];
+const withRetry = async (action, busyCodes) => {
   for (let attempt = 1; ; attempt += 1) {
     try {
       return await action();
     } catch (e) {
-      if (!BUSY_CODES.includes(e.code) || attempt === 5) throw e;
+      if (!busyCodes.includes(e.code) || attempt === 5) throw e;
       await wait(50 * attempt);
     }
   }
@@ -30,7 +33,7 @@ const withRetry = async (action) => {
 const readData = async () => {
   let text;
   try {
-    text = await withRetry(() => fs.readFile(DATA_FILE, "utf8"));
+    text = await withRetry(() => fs.readFile(DATA_FILE, "utf8"), READ_BUSY);
   } catch (e) {
     if (e.code === "ENOENT") return { version: 0, records: [] }; // файлу ще немає
     throw e;
@@ -48,9 +51,11 @@ const writeData = async (data) => {
   const tmp = `${DATA_FILE}.${process.pid}.${Date.now()}.tmp`; // унікальна назва для кожного запису
   try {
     await fs.writeFile(tmp, `${JSON.stringify(data, null, 2)}\n`);
-    await withRetry(() => fs.rename(tmp, DATA_FILE));
+    await withRetry(() => fs.rename(tmp, DATA_FILE), RENAME_BUSY);
   } catch (e) {
-    await fs.rm(tmp, { force: true }); // не залишаємо сміття, хоч би де стався збій
+    // Не залишаємо сміття, хоч би де стався збій. Якщо й прибрати не вдалося —
+    // не страшно: головне повернути початкову помилку, а не помилку прибирання.
+    await fs.rm(tmp, { force: true }).catch(() => {});
     throw e;
   }
 };
@@ -83,14 +88,22 @@ const sendJson = (res, status, body) => {
   res.end(JSON.stringify(body));
 };
 
-// Повертає розібраний JSON або null, якщо в тілі запиту не JSON
+// Записи займають кілобайти; більше 5 МБ — явно помилка або атака
+const MAX_BODY_SIZE = 5 * 1024 * 1024;
+
+// Повертає { data } з розібраним JSON (null, якщо це не JSON) або { tooLarge: true }
 const readBody = async (req) => {
   let body = "";
-  for await (const chunk of req) body += chunk;
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_BODY_SIZE) return { tooLarge: true };
+    body += chunk;
+  }
   try {
-    return JSON.parse(body);
+    return { data: JSON.parse(body) };
   } catch {
-    return null;
+    return { data: null };
   }
 };
 
@@ -120,7 +133,14 @@ const recordsApi = () => ({
         }
 
         if (req.method === "PUT") {
-          const body = await readBody(req);
+          const { data: body, tooLarge } = await readBody(req);
+          if (tooLarge) {
+            // Відповідаємо й закриваємо з'єднання, решту тіла не читаємо
+            res.setHeader("Connection", "close");
+            res.on("finish", () => req.destroy());
+            sendJson(res, 413, { error: "Завеликий запит" });
+            return;
+          }
           if (!body || typeof body !== "object" || !Array.isArray(body.records)) {
             sendJson(res, 400, { error: "Очікується JSON з масивом records" });
             return;

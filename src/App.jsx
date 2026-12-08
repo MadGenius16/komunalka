@@ -13,6 +13,9 @@ import Actions from "./components/Actions/Actions";
 const tariffs = data.tariffs;
 const initial = data.initial || [];
 
+// Номер останнього запущеного читання файлу (див. loadRecords)
+let lastLoadId = 0;
+
 function App() {
   const [records, setRecords] = useState([]);
   // Номер версії файлу: сервер не дасть зберегти, якщо файл уже змінили в іншій вкладці
@@ -23,11 +26,15 @@ function App() {
   // Якщо файл не прочитався, нічого не зберігаємо — інакше перезапишемо дані, яких не бачили
   const [loadFailed, setLoadFailed] = useState(false);
 
-  // Читаємо записи з data/records.json. Повертає true, якщо вдалося.
+  // Читаємо записи з data/records.json. Повертає прочитані записи або null, якщо не вдалося.
   const loadRecords = async () => {
+    // Якщо читань запущено кілька, враховуємо лише відповідь на останнє
+    lastLoadId += 1;
+    const loadId = lastLoadId;
     setIsLoading(true);
     try {
       const response = await axios.get("/api/records");
+      if (loadId !== lastLoadId) return null; // запущено новіше читання — ця відповідь застаріла
       const list = response.data.records;
       if (!Array.isArray(list) || !list.every(isValidRecord)) {
         throw new Error("bad data");
@@ -36,19 +43,21 @@ function App() {
       setVersion(response.data.version);
       setLoadFailed(false);
       setError("");
-      return true;
+      setIsLoading(false);
+      return list;
     } catch (err) {
+      if (loadId !== lastLoadId) return null;
       setLoadFailed(true);
       if (err.response && err.response.status === 403) {
-        setError("Записи доступні лише на цьому комп'ютері: відкрийте застосунок за адресою http://localhost:5173");
+        const port = window.location.port ? `:${window.location.port}` : "";
+        setError(`Записи доступні лише на цьому комп'ютері: відкрийте застосунок за адресою http://localhost${port}`);
       } else {
         setError(
           "Не вдалося прочитати записи з data/records.json. Перевірте, що застосунок запущено командою npm run dev і файл не пошкоджено. Збереження вимкнено, щоб не втратити дані"
         );
       }
-      return false;
-    } finally {
       setIsLoading(false);
+      return null;
     }
   };
 
@@ -70,12 +79,21 @@ function App() {
       const conflict = err.response && err.response.status === 409;
       // Запис міг і дійти до файлу, а відповідь загубитися — тож читаємо файл заново,
       // щоб сторінка й версія знову збігалися з тим, що насправді збережено
-      const reloaded = await loadRecords();
-      if (reloaded) {
+      const fileRecords = await loadRecords();
+
+      // У файлі вже саме те, що ми зберігали — отже, збереження вдалося
+      if (fileRecords && JSON.stringify(fileRecords) === JSON.stringify(newRecords)) {
+        return true;
+      }
+
+      const saveError = conflict
+        ? "Не вдалося зберегти: записи вже змінено в іншій вкладці."
+        : "Не вдалося зберегти показники у файл.";
+      if (fileRecords) {
+        setError(`${saveError} Показано актуальні дані — спробуйте ще раз`);
+      } else {
         setError(
-          conflict
-            ? "Записи вже змінено в іншій вкладці. Показано актуальні дані — спробуйте ще раз"
-            : "Не вдалося зберегти у файл. Показано те, що зараз у файлі — спробуйте ще раз"
+          `${saveError} Перечитати файл теж не вдалося — перевірте, що застосунок запущено командою npm run dev, і натисніть «Спробувати ще раз»`
         );
       }
       return false;
