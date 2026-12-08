@@ -12,10 +12,25 @@ const DATA_FILE = path.join(DATA_DIR, "records.json");
 // Формат файлу: { "version": 3, "records": [...] }.
 // version зростає з кожним записом: так сервер помічає, що вкладка працює зі старими даними.
 
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// У Windows файл може бути на мить зайнятий антивірусом чи індексатором — пробуємо кілька разів.
+const BUSY_CODES = ["EPERM", "EBUSY", "EACCES"];
+const withRetry = async (action) => {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await action();
+    } catch (e) {
+      if (!BUSY_CODES.includes(e.code) || attempt === 5) throw e;
+      await wait(50 * attempt);
+    }
+  }
+};
+
 const readData = async () => {
   let text;
   try {
-    text = await fs.readFile(DATA_FILE, "utf8");
+    text = await withRetry(() => fs.readFile(DATA_FILE, "utf8"));
   } catch (e) {
     if (e.code === "ENOENT") return { version: 0, records: [] }; // файлу ще немає
     throw e;
@@ -27,30 +42,21 @@ const readData = async () => {
   return { version: Number.isInteger(data.version) ? data.version : 0, records: data.records };
 };
 
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
 // Пишемо в окремий тимчасовий файл і перейменовуємо: файл ніколи не буває напівзаписаним.
 const writeData = async (data) => {
   await fs.mkdir(DATA_DIR, { recursive: true });
   const tmp = `${DATA_FILE}.${process.pid}.${Date.now()}.tmp`; // унікальна назва для кожного запису
-  await fs.writeFile(tmp, `${JSON.stringify(data, null, 2)}\n`);
-  // У Windows файл може бути на мить зайнятий антивірусом чи індексатором — пробуємо кілька разів.
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      await fs.rename(tmp, DATA_FILE);
-      return;
-    } catch (e) {
-      const busy = ["EPERM", "EBUSY", "EACCES"].includes(e.code);
-      if (!busy || attempt === 5) {
-        await fs.rm(tmp, { force: true });
-        throw e;
-      }
-      await wait(50 * attempt);
-    }
+  try {
+    await fs.writeFile(tmp, `${JSON.stringify(data, null, 2)}\n`);
+    await withRetry(() => fs.rename(tmp, DATA_FILE));
+  } catch (e) {
+    await fs.rm(tmp, { force: true }); // не залишаємо сміття, хоч би де стався збій
+    throw e;
   }
 };
 
-// Записи виконуються по черзі, а не одночасно.
+// Читання й записи виконуються по черзі, а не одночасно:
+// читання ніколи не потрапить на момент, коли файл підміняється.
 let queue = Promise.resolve();
 const inQueue = (task) => {
   const result = queue.then(task);
@@ -77,10 +83,23 @@ const sendJson = (res, status, body) => {
   res.end(JSON.stringify(body));
 };
 
+// Повертає розібраний JSON або null, якщо в тілі запиту не JSON
 const readBody = async (req) => {
   let body = "";
   for await (const chunk of req) body += chunk;
-  return JSON.parse(body);
+  try {
+    return JSON.parse(body);
+  } catch {
+    return null;
+  }
+};
+
+// Чи лежить файл у теці komunalka/data (у Windows регістр літер у шляху не важливий)
+const normalize = (p) => (process.platform === "win32" ? p.toLowerCase() : p);
+const isInDataDir = (file) => {
+  const full = normalize(path.resolve(file));
+  const dir = normalize(DATA_DIR);
+  return full === dir || full.startsWith(dir + path.sep);
 };
 
 // ---------- API у dev-сервері: GET читає, PUT записує ----------
@@ -96,14 +115,14 @@ const recordsApi = () => ({
 
       try {
         if (req.method === "GET") {
-          sendJson(res, 200, await readData());
+          sendJson(res, 200, await inQueue(readData));
           return;
         }
 
         if (req.method === "PUT") {
           const body = await readBody(req);
-          if (!Array.isArray(body.records)) {
-            sendJson(res, 400, { error: "Поле records має бути масивом" });
+          if (!body || typeof body !== "object" || !Array.isArray(body.records)) {
+            sendJson(res, 400, { error: "Очікується JSON з масивом records" });
             return;
           }
           const result = await inQueue(async () => {
@@ -132,7 +151,7 @@ export default defineConfig({
   server: {
     watch: {
       // Ігноруємо лише komunalka/data (файл із записами), а src/data/tariffs.json і далі відстежуємо
-      ignored: [(file) => path.resolve(file).startsWith(DATA_DIR)],
+      ignored: [isInDataDir],
     },
   },
 });

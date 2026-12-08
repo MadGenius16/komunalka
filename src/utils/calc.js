@@ -13,12 +13,16 @@ export const formatDate = (date) => date.split("-").reverse().join(".");
 
 const fields = ["water", "gas", "elDay", "elNight"];
 
-// Чи схожий запис на справжній: дата, чотири числа і (якщо є) порахована сума
-export const isValidRecord = (record) =>
-  Boolean(record) &&
-  typeof record.date === "string" &&
-  fields.every((field) => typeof record[field] === "number") &&
-  (!record.cost || typeof record.cost.total === "number");
+const allNumbers = (object, keys) => keys.every((key) => typeof object[key] === "number");
+
+// Чи схожий запис на справжній: дата, чотири показники і (якщо є) усі суми та спожите
+export const isValidRecord = (record) => {
+  if (!record || typeof record.date !== "string" || !allNumbers(record, fields)) return false;
+  const cost = record.cost;
+  if (!cost) return true; // точка відліку або початкові дані — без суми
+  if (!allNumbers(cost, ["water", "gas", "el", "total"])) return false;
+  return !cost.used || allNumbers(cost.used, fields);
+};
 
 // Сума рядка: у нових записів — порахована (cost.total), у початкових — готова (total)
 export const recordTotal = (record) => {

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import axios from "axios";
+import { LuRefreshCw } from "react-icons/lu";
 import css from "./App.module.css";
 import data from "./data/tariffs.json";
 import { calcCost, checkReading, formatDate, isValidRecord, recordTotal } from "./utils/calc";
@@ -22,27 +23,38 @@ function App() {
   // Якщо файл не прочитався, нічого не зберігаємо — інакше перезапишемо дані, яких не бачили
   const [loadFailed, setLoadFailed] = useState(false);
 
-  // Читаємо записи з data/records.json при старті
-  useEffect(() => {
-    const fetchRecords = async () => {
-      try {
-        const response = await axios.get("/api/records");
-        const list = response.data.records;
-        if (!Array.isArray(list) || !list.every(isValidRecord)) {
-          throw new Error("bad data");
-        }
-        setRecords(list);
-        setVersion(response.data.version);
-      } catch {
-        setLoadFailed(true);
+  // Читаємо записи з data/records.json. Повертає true, якщо вдалося.
+  const loadRecords = async () => {
+    setIsLoading(true);
+    try {
+      const response = await axios.get("/api/records");
+      const list = response.data.records;
+      if (!Array.isArray(list) || !list.every(isValidRecord)) {
+        throw new Error("bad data");
+      }
+      setRecords(list);
+      setVersion(response.data.version);
+      setLoadFailed(false);
+      setError("");
+      return true;
+    } catch (err) {
+      setLoadFailed(true);
+      if (err.response && err.response.status === 403) {
+        setError("Записи доступні лише на цьому комп'ютері: відкрийте застосунок за адресою http://localhost:5173");
+      } else {
         setError(
           "Не вдалося прочитати записи з data/records.json. Перевірте, що застосунок запущено командою npm run dev і файл не пошкоджено. Збереження вимкнено, щоб не втратити дані"
         );
-      } finally {
-        setIsLoading(false);
       }
-    };
-    fetchRecords();
+      return false;
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Читаємо записи при старті
+  useEffect(() => {
+    loadRecords();
   }, []);
 
   // Записуємо у файл; на сторінці показуємо тільки те, що збереглося
@@ -52,16 +64,21 @@ function App() {
       const response = await axios.put("/api/records", { records: newRecords, version });
       setRecords(newRecords);
       setVersion(response.data.version);
+      setIsLoading(false);
       return true;
     } catch (err) {
-      if (err.response && err.response.status === 409) {
-        setError("Записи вже змінено в іншій вкладці. Оновіть сторінку, щоб побачити актуальні дані");
-      } else {
-        setError("Не вдалося зберегти у файл. Зміни не застосовано");
+      const conflict = err.response && err.response.status === 409;
+      // Запис міг і дійти до файлу, а відповідь загубитися — тож читаємо файл заново,
+      // щоб сторінка й версія знову збігалися з тим, що насправді збережено
+      const reloaded = await loadRecords();
+      if (reloaded) {
+        setError(
+          conflict
+            ? "Записи вже змінено в іншій вкладці. Показано актуальні дані — спробуйте ще раз"
+            : "Не вдалося зберегти у файл. Показано те, що зараз у файлі — спробуйте ще раз"
+        );
       }
       return false;
-    } finally {
-      setIsLoading(false);
     }
   };
 
@@ -118,6 +135,11 @@ function App() {
       <section className={css.card}>
         <ReadingForm onAdd={addRecord} disabled={!canSave} />
         {error && <Notification message={error} />}
+        {loadFailed && !isLoading && (
+          <button className={css.retry} type="button" onClick={loadRecords}>
+            <LuRefreshCw size={18} /> Спробувати ще раз
+          </button>
+        )}
       </section>
 
       <section className={css.card}>
