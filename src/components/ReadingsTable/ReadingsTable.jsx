@@ -1,6 +1,6 @@
 import { LuDroplet, LuFlame, LuZap } from "react-icons/lu";
 import css from "./ReadingsTable.module.css";
-import { diff, formatDate, formatMoney } from "../../utils/calc";
+import { diff, formatDate, formatMoney, recordTotal } from "../../utils/calc";
 
 const ReadingsTable = ({ records, grandTotal }) => {
   return (
@@ -31,37 +31,49 @@ const ReadingsTable = ({ records, grandTotal }) => {
           {records.map((record, index) => {
             const prev = records[index - 1];
             const cost = record.cost;
+            // Спожите беремо зі збереженого запису (cost.used), а для старих записів рахуємо від попереднього
+            let used = null;
+            if (cost && cost.used) {
+              used = cost.used;
+            } else if (cost && prev) {
+              used = {
+                water: diff(record.water, prev.water),
+                gas: diff(record.gas, prev.gas),
+                elDay: diff(record.elDay, prev.elDay),
+                elNight: diff(record.elNight, prev.elNight),
+              };
+            }
             return (
               <tr key={record.date} className={css.row}>
                 <td className={css.td}>{formatDate(record.date)}</td>
                 <td className={css.td}>
                   {record.water}
-                  {cost && (
+                  {used && (
                     <span className={css.sub}>
-                      +{diff(record.water, prev.water)} м³ · {formatMoney(cost.water)} грн
+                      +{used.water} м³ · {formatMoney(cost.water)} грн
                       {cost.fee === 0 && " · без доставки"}
                     </span>
                   )}
                 </td>
                 <td className={css.td}>
                   {record.gas}
-                  {cost && (
+                  {used && (
                     <span className={css.sub}>
-                      +{diff(record.gas, prev.gas)} м³ · {formatMoney(cost.gas)} грн
+                      +{used.gas} м³ · {formatMoney(cost.gas)} грн
                     </span>
                   )}
                 </td>
                 <td className={css.td}>
                   {record.elDay} / {record.elNight} / {Math.round((record.elDay + record.elNight) * 1000) / 1000}
-                  {cost && (
+                  {used && (
                     <span className={css.sub}>
-                      +{diff(record.elDay, prev.elDay)} / +{diff(record.elNight, prev.elNight)} кВт·год ·{" "}
+                      +{used.elDay} / +{used.elNight} кВт·год ·{" "}
                       {formatMoney(cost.el)} грн
                     </span>
                   )}
                 </td>
                 <td className={`${css.td} ${css.total}`}>
-                  {formatMoney(cost ? cost.total : record.total)}
+                  {formatMoney(recordTotal(record))}
                   {!cost && <span className={css.sub}>початкові дані</span>}
                 </td>
               </tr>

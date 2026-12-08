@@ -11,20 +11,40 @@ export const formatMoney = (n) =>
 // "2026-11-30" -> "30.11.2026"
 export const formatDate = (date) => date.split("-").reverse().join(".");
 
+const fields = ["water", "gas", "elDay", "elNight"];
+
+// Чи схожий запис на справжній: дата, чотири числа і (якщо є) порахована сума
+export const isValidRecord = (record) =>
+  Boolean(record) &&
+  typeof record.date === "string" &&
+  fields.every((field) => typeof record[field] === "number") &&
+  (!record.cost || typeof record.cost.total === "number");
+
+// Сума рядка: у нових записів — порахована (cost.total), у початкових — готова (total)
+export const recordTotal = (record) => {
+  if (record.cost) return record.cost.total;
+  return typeof record.total === "number" ? record.total : 0;
+};
+
 // Скільки коштує запис порівняно з попереднім.
 // Доставка води береться раз на місяць: тільки якщо попередній запис був в іншому місяці.
+// used — спожите; зберігається разом із сумою, щоб таблиця завжди показувала те, за що порахували.
 export const calcCost = (reading, prev, tariffs) => {
+  const used = {
+    water: diff(reading.water, prev.water),
+    gas: diff(reading.gas, prev.gas),
+    elDay: diff(reading.elDay, prev.elDay),
+    elNight: diff(reading.elNight, prev.elNight),
+  };
+
   const sameMonth = reading.date.slice(0, 7) === prev.date.slice(0, 7);
   const fee = sameMonth ? 0 : tariffs.water.monthlyFee;
 
-  const water = round(diff(reading.water, prev.water) * tariffs.water.perM3 + fee);
-  const gas = round(diff(reading.gas, prev.gas) * tariffs.gas);
-  const el = round(
-    diff(reading.elDay, prev.elDay) * tariffs.electricity.day +
-      diff(reading.elNight, prev.elNight) * tariffs.electricity.night
-  );
+  const water = round(used.water * tariffs.water.perM3 + fee);
+  const gas = round(used.gas * tariffs.gas);
+  const el = round(used.elDay * tariffs.electricity.day + used.elNight * tariffs.electricity.night);
 
-  return { water, gas, el, fee, total: round(water + gas + el) };
+  return { used, water, gas, el, fee, total: round(water + gas + el) };
 };
 
 const names = { water: "вода", gas: "газ", elDay: "світло день", elNight: "світло ніч" };
@@ -34,7 +54,7 @@ export const checkReading = (reading, prev) => {
   if (reading.date <= prev.date) {
     return `Дата має бути пізнішою за ${formatDate(prev.date)}`;
   }
-  for (const key of Object.keys(names)) {
+  for (const key of fields) {
     if (reading[key] < prev[key]) {
       return `Показник «${names[key]}» (${reading[key]}) менший за попередній (${prev[key]})`;
     }
