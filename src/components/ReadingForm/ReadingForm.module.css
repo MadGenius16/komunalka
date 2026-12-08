@@ -1,0 +1,63 @@
+.heading {
+  margin-bottom: 16px;
+  font-size: 18px;
+  color: #0f172a;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 14px;
+}
+
+.label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.labelText {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #475569;
+}
+
+.input {
+  width: 100%;
+  padding: 10px 12px;
+  font: inherit;
+  color: #0f172a;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.input:focus {
+  border-color: #2563eb;
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+.button {
+  margin-top: 18px;
+}
+
+.iconDate {
+  color: #64748b;
+}
+
+.iconWater {
+  color: #0284c7;
+}
+
+.iconGas {
+  color: #ea580c;
+}
+
+.iconElectricity {
+  color: #ca8a04;
+}

@@ -1,0 +1,92 @@
+.wrapper {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: collapse;
+}
+
+.th {
+  padding: 10px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-align: right;
+  text-transform: uppercase;
+  color: #64748b;
+  border-bottom: 2px solid #e5e7eb;
+}
+
+.th:first-child {
+  text-align: left;
+}
+
+.thContent {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.row {
+  transition: background-color 0.18s ease;
+}
+
+.row:hover {
+  background-color: #f8fafc;
+}
+
+.td,
+.foot {
+  padding: 12px;
+  text-align: right;
+  vertical-align: top;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.td:first-child,
+.foot:first-child {
+  text-align: left;
+}
+
+.td:first-child {
+  font-weight: 500;
+  color: #0f172a;
+}
+
+.sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: normal;
+  color: #64748b;
+}
+
+.total {
+  font-weight: 700;
+}
+
+.foot {
+  font-weight: 600;
+  background-color: #f1f5f9;
+  border-bottom: none;
+}
+
+.grandTotal {
+  font-size: 18px;
+  font-weight: 700;
+  color: #2563eb;
+}
+
+.iconWater {
+  color: #0284c7;
+}
+
+.iconGas {
+  color: #ea580c;
+}
+
+.iconElectricity {
+  color: #ca8a04;
+}

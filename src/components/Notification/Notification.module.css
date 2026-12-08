@@ -1,0 +1,16 @@
+.message {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 10px 14px;
+  color: #991b1b;
+  background-color: #fef2f2;
+  border-left: 4px solid #dc2626;
+  border-radius: 8px;
+}
+
+.icon {
+  flex-shrink: 0;
+  color: #dc2626;
+}

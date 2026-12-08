@@ -1,0 +1,33 @@
+.list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: 14px;
+  font-weight: 500;
+  border-radius: 999px;
+}
+
+.water {
+  color: #0369a1;
+  background-color: #e0f2fe;
+}
+
+.gas {
+  color: #c2410c;
+  background-color: #ffedd5;
+}
+
+.electricity {
+  color: #a16207;
+  background-color: #fef9c3;
+}

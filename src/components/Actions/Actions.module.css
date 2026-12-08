@@ -1,0 +1,30 @@
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.button {
+  color: #1f2937;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+}
+
+.button:hover {
+  background-color: #f1f5f9;
+}
+
+.delete {
+  color: #dc2626;
+}
+
+.delete:hover {
+  background-color: #fef2f2;
+}
+
+.button:disabled {
+  color: #94a3b8;
+  background-color: #ffffff;
+}

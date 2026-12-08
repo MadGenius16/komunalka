@@ -1,0 +1,10 @@
+{
+  "tariffs": {
+    "electricity": { "day": 4.32, "night": 2.16 },
+    "gas": 7.96,
+    "water": { "perM3": 47.10, "monthlyFee": 33.36 }
+  },
+  "initial": [
+    { "date": "2026-11-30", "water": 296, "gas": 60, "elDay": 6741, "elNight": 3141, "total": 1242 }
+  ]
+}

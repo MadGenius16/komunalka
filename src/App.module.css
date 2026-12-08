@@ -1,0 +1,26 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 32px 16px;
+}
+
+.card {
+  padding: 24px;
+  background-color: #ffffff;
+  border-radius: 16px;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+}
+
+.title {
+  font-size: 28px;
+  color: #0f172a;
+}
+
+.subtitle {
+  margin-top: 4px;
+  margin-bottom: 16px;
+  color: #64748b;
+}
